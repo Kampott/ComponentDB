@@ -1,117 +1,56 @@
-# pg-client
-Веб-приложение поверх PostgreSQL.
+﻿# ComponentDB
 
-## Настройка
+ComponentDB is a repository that combines a FastAPI/PostgreSQL backend, a React + TypeScript frontend, a standalone C++ reliability calculator, and a C++ `pg_backuper` gRPC service. The root `compose.yaml` defines local development/runtime services for the database stack, backend, frontend, and `pg_backuper`; the reliability calculator is a separate CMake project and is not wired into Compose.
 
-### 1. Установи Docker
+## What is in this repository
 
-### 2. Заполни корневой `.env`
+- `backend/` — FastAPI application (`app.main:app`) with JWT auth, RBAC/permission checks, nested-set tree APIs for types/objects/instances, integrity snapshot/check endpoints, event tracking, and a backend integration client for `pg_backuper`.
+- `postgres/python_core/` — shared SQLAlchemy models, Alembic migrations, and bootstrap scripts (`python -m scripts.init_db`, permission/superuser seeding).
+- `frontend/` — React + TypeScript + Vite SPA. It can run against the real backend (`VITE_SERVICES_PROVIDER=rest`) or local mock services (`mock`).
+- `pg_backuper/` — C++17 gRPC backup service using PostgreSQL `pg_basebackup`, SQLite metadata storage, local file storage, and an in-process schedule manager.
+- `reliability_calculator/` — standalone C++20 program that generates fake component/event data and calculates reliability metrics to CSV.
+- `protos/` and `pg_backuper/protos/` — gRPC/protobuf contracts used by backup/reliability components.
+- `scripts/` — helper shell scripts for migrations/tests and Python stub generation for `pg_backuper` protos.
 
-Можно использовать такие значения:
+## Quick start (Docker Compose, local)
 
-`BACKEND_PORT=8000`
+The checked-in Compose setup is the main local integration path. It uses root `.env` values and also expects `backend/.env` (the `backend` service uses `env_file: ./backend/.env`).
 
-`FRONTEND_PORT=3000`
+```powershell
+Copy-Item .env.example .env
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env
+docker compose --env-file .env.example config
+# Start services after reviewing/adjusting env files:
+docker compose up --build -d
+```
 
-`POSTGRES_USER=postgres`
+Default ports from `.env.example` / Compose:
 
-`POSTGRES_PASSWORD=postgres`
+- Frontend: `http://localhost:3000` (`FRONTEND_PORT`)
+- Backend API / Swagger UI: `http://localhost:8000/docs` (`BACKEND_PORT`)
+- pgAdmin: `http://localhost:5000` (`PGADMIN_PORT`)
+- `pg_backuper` gRPC: `localhost:4040` (`PG_BACKUPER_PORT`, host-mapped)
 
-`POSTGRES_DB=mydb`
+Compose services defined in `compose.yaml`: `db`, `log_db`, `pgadmin`, `backend`, `db-init`, `frontend`, `pg_backuper`, and profile-only `backend-test`.
 
-`LOG_POSTGRES_USER=postgres`
+## Documentation
 
-`LOG_POSTGRES_PASSWORD=postgres`
+- [Docs index](docs/README.md)
+- [Architecture](docs/architecture.md)
+- [Backend](docs/backend.md)
+- [Database and integrity model](docs/database-and-integrity.md)
+- [Frontend](docs/frontend.md)
+- [pg_backuper](docs/pg_backuper.md)
+- [Reliability calculator](docs/reliability-calculator.md)
+- [Development and verification](docs/development.md)
 
-`LOG_POSTGRES_DB=logsdb`
+## Verification status (this documentation pass)
 
-`PGADMIN_EMAIL=admin@admin.com`
+Commands were run from the repository root on Windows (see [Development and verification](docs/development.md) for full logs/context):
 
-`PGADMIN_PASSWORD=admin`
-
-`PGADMIN_PORT=5000`
-
-### 3. Заполни `backend/.env`
-
-Можно использовать такие значения:
-
-`DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/mydb`
-
-`LOG_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/logsdb`
-
-`BACKEND_PORT=8000`
-
-`JWT_ALGORITHM=HS256`
-
-`secret_key=change_me`
-
-### 4. Заполни `postgres/python_core/.env`
-
-Этот файл нужен для локального запуска Alembic и сидов вне Docker Compose.
-
-Можно использовать такие значения:
-
-`DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/mydb`
-
-`LOG_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/logsdb`
-
-`SUPERUSER_EMAIL=root@example.com`
-
-`SUPERUSER_PASSWORD=changeme`
-
-### 5. Заполни `frontend/.env`
-
-Можно использовать такие значения:
-
-`VITE_API_BASE_URL=http://localhost:8000`
-
-### 6. Запуск через Docker Compose
-
-Windows:
-
-`docker compose up --build -d`
-
-Linux:
-
-`sudo docker compose up --build -d`
-
-Если запускать через скрипты из [`scripts`](./scripts), они сами экспортируют `LOCAL_UID` и `LOCAL_GID` из `id -u` и `id -g`, поэтому вручную их обычно задавать не нужно.
-
-### 7. Миграции и bootstrap-данные
-
-ORM-модели, Alembic и базовые bootstrap-сиды живут в [`postgres/python_core`](./postgres/python_core).
-API-сидер для наполнения базы через backend-эндпоинты лежит в [`postgres/api_seeder`](./postgres/api_seeder).
-
-Полезные команды:
-
-`pip install -e ./postgres/python_core`
-
-`alembic -c postgres/python_core/alembic.ini revision --autogenerate -m "your_change"`
-
-`alembic -c postgres/python_core/alembic.ini upgrade head`
-
-`python -m scripts.init_db`
-
-`docker compose --profile manual run --rm -e REVISION_MESSAGE="your_change" db-revision`
-
-`pip install -r ./postgres/api_seeder/requirements.txt`
-
-`python -m postgres.api_seeder --dry-run --progress text`
-
-Подробное описание:
-
-- [`postgres/python_core/README.md`](./postgres/python_core/README.md)
-- [`postgres/api_seeder/README.md`](./postgres/api_seeder/README.md)
-- [`postgres/api_seeder/DEVELOPER.md`](./postgres/api_seeder/DEVELOPER.md)
-
-### 8. Остановка
-
-`docker compose down`
-
-## Доступ
-
-После запуска:
-
-- Frontend: [http://localhost:3000](http://localhost:3000)
-- Backend API: [http://localhost:8000/docs](http://localhost:8000/docs)
-- pgAdmin: [http://localhost:5000](http://localhost:5000)
+- `docker compose config --quiet` (without env file): **failed** because required Compose variables were unset.
+- `docker compose --env-file .env.example config --quiet`: **failed** because `backend/.env` is required by `compose.yaml` (`env_file: ./backend/.env`).
+- `cd frontend && npm run build`: **not runnable in this workspace** (`tsc` missing; `frontend/node_modules` not installed).
+- `cd reliability_calculator && cmake -S . -B build_doccheck -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build_doccheck`: **passed** (configured and built with local MinGW/Ninja toolchain).
+- `cd pg_backuper && cmake -S . -B build_doccheck -G Ninja -DCMAKE_BUILD_TYPE=Release`: **failed during configure** (`yaml-cpp` package config not found in the local environment).
